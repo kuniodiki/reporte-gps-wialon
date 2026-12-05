@@ -1,0 +1,48 @@
+# --- Secretos y configuración local (NUNCA versionar) ---
+.env
+.env.*
+!.env.example
+config/reglas.yml
+config/exclusiones.yml
+config/device_lifecycle.yml
+config/*.local.yml
+
+# --- Datos e historial sensibles (detalle de clientes) ---
+# El estado/los snapshots contienen datos operativos de clientes; no se versionan.
+data/snapshots/*.csv
+data/current_state.csv
+# Estado sanitizado de CI (no sensible, pero generado en cada corrida): no versionar.
+data/ci_state/
+
+# --- Reportes detallados generados (no se versionan: contienen datos sensibles) ---
+reports/latest/*.xlsx
+reports/latest/*.html
+reports/latest/*.csv
+reports/latest/REPORTE_LOGISTICA.md
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.venv/
+venv/
+env/
+
+# --- Logs ---
+*.log
+logs/
+
+# --- SO / editores ---
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# --- Reportes generados en la raíz (datos de clientes) ---
+/REPORTE_*.xlsx
+/REPORTE_*.html
+/REPORTE_*.md

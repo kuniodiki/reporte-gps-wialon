@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dumax-fleet-health"
+version = "2.0.0"
+description = "DUMAX Fleet Health Monitor - monitoreo diario de salud de flota GPS vía API de Wialon."
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{ name = "DUMAX" }]
+license = { text = "Proprietary" }
+
+dependencies = [
+    "requests>=2.31",
+    "pandas>=2.0",
+    "openpyxl>=3.1",
+    "PyYAML>=6.0",
+    "Jinja2>=3.1",
+    "python-dotenv>=1.0",
+    # tzdata es necesario para zoneinfo en Windows / runners sin base de zonas horarias.
+    "tzdata>=2024.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+
+[project.scripts]
+dumax-fleet-health = "main:main"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "."]
+addopts = "-q"

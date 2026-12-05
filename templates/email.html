@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<style>
+  body { font-family: Arial, Helvetica, sans-serif; color: #2c3e50; }
+  h2 { color: #004d99; }
+  table { border-collapse: collapse; font-size: 13px; margin: 8px 0 16px; }
+  th { background: #004d99; color: #fff; padding: 5px 8px; border: 1px solid #ddd; }
+  td { padding: 5px 8px; border: 1px solid #ddd; }
+  .bad { color: #c0392b; font-weight: bold; }
+  .ok { color: #1e7e34; font-weight: bold; }
+  .warn { color: #b8860b; font-weight: bold; }
+  .muted { color: #666; font-size: 12px; }
+</style>
+</head>
+<body>
+  <h2>📊 DUMAX - Salud de flota ({{ result.snapshot_date }})</h2>
+  <table>
+    <tr><th>Nivel de servicio</th><th>Evaluadas</th><th>Nuevas</th><th>Recuperadas</th><th>Críticas</th><th>Clientes bajo umbral</th></tr>
+    <tr>
+      <td><strong>{{ '%.1f'|format(service_percent) }}%</strong></td>
+      <td>{{ result.evaluated_units }}</td>
+      <td>{{ result.total_new_incidents }}</td>
+      <td>{{ result.total_recovered }}</td>
+      <td class="bad">{{ result.total_critical }}</td>
+      <td>{{ result.clients_below_target }}</td>
+    </tr>
+  </table>
+
+  <h3>🛠️ Casos prioritarios</h3>
+  {% if email_units %}
+  <table>
+    <tr>
+      <th>Cliente</th><th>Unidad</th><th>UID</th><th>Tipo de dispositivo</th>
+      <th>Estado del hardware</th><th>Acción recomendada</th>
+      <th>Estado operativo</th><th>Horas offline</th><th>Prioridad</th>
+    </tr>
+    {% for u in email_units %}
+    <tr>
+      <td>{{ u.client_name }}</td><td>{{ u.unit_name }}</td><td>{{ u.uid }}</td>
+      <td>{{ u.device_type_name }}</td>
+      <td class="{% if u.device_lifecycle_status == 'OBSOLETO' %}bad{% elif u.device_lifecycle_status == 'VIGENTE' %}ok{% else %}warn{% endif %}">{{ u.device_lifecycle_status }}</td>
+      <td>{{ u.device_recommended_action }}</td>
+      <td>{{ u.status }}</td><td>{{ u.offline_hours }}</td><td>{{ u.priority }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% if email_extra_count > 0 %}
+  <p class="muted">… y {{ email_extra_count }} caso(s) adicional(es). Ver el Excel completo.</p>
+  {% endif %}
+  {% else %}
+  <p class="muted">Sin casos prioritarios en este corte.</p>
+  {% endif %}
+
+  {% if github_run_url %}
+  <p class="muted">Ejecución: <a href="{{ github_run_url }}">{{ github_run_url }}</a></p>
+  {% endif %}
+  <p class="muted">Se adjunta el Excel con el detalle completo cuando el envío real está habilitado.</p>
+</body>
+</html>

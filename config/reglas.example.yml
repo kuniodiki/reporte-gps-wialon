@@ -1,0 +1,46 @@
+# =====================================================================
+# Reglas de clasificación operativa - DUMAX Fleet Health Monitor
+# ---------------------------------------------------------------------
+# Esta es la ÚNICA fuente de verdad de los umbrales de clasificación.
+# Copia este archivo a config/reglas.yml para personalizarlo.
+# Si config/reglas.yml no existe, el sistema usa este *.example.yml.
+# =====================================================================
+
+# Umbrales en HORAS desde la última transmisión.
+# Cada estado aplica cuando: limite_inferior <= horas_offline < limite_superior.
+# El estado se evalúa de menor a mayor severidad; el primero que cumpla, gana.
+# "SIN_HISTORIAL" se asigna aparte cuando la unidad nunca transmitió.
+classification:
+  # Las claves son los nombres de estado (en español, visibles en reportes).
+  # 'min_hours' inclusive, 'max_hours' exclusivo. 'max_hours: null' = sin tope.
+  states:
+    - status: OPERANDO
+      min_hours: 0
+      max_hours: 24
+      priority: 0          # menor prioridad = menos urgente
+    - status: PREVENTIVO
+      min_hours: 24
+      max_hours: 48
+      priority: 1
+    - status: ATENCION
+      min_hours: 48
+      max_hours: 72
+      priority: 2
+    - status: CRITICO
+      min_hours: 72
+      max_hours: 168
+      priority: 3
+    - status: FUERA_DE_SERVICIO
+      min_hours: 168
+      max_hours: null
+      priority: 4
+
+  # Estado especial para unidades que nunca han transmitido.
+  never_transmitted_status: SIN_HISTORIAL
+  never_transmitted_priority: 5
+
+  # Conjunto de estados considerados "offline" (cualquiera distinto de OPERANDO).
+  online_status: OPERANDO
+
+# Objetivo de nivel de servicio (%). Clientes por debajo se marcan como "bajo umbral".
+service_target_percent: 95

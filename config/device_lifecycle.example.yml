@@ -1,0 +1,43 @@
+# =====================================================================
+# Política de vigencia y renovación del hardware - DUMAX Fleet Health
+# ---------------------------------------------------------------------
+# Wialon entrega el "Tipo de dispositivo" (Device type), pero NO decide si un
+# equipo es vigente u obsoleto. La clasificación de renovación la define DUMAX
+# en este archivo (criterio empresarial aprobado).
+#
+# Copia este archivo a config/device_lifecycle.yml para personalizarlo.
+# Si config/device_lifecycle.yml no existe, el sistema usa este *.example.yml.
+# El archivo real (config/device_lifecycle.yml) está ignorado por git.
+#
+# IMPORTANTE:
+# - Conectividad (estado operativo) y vigencia del hardware son criterios
+#   SEPARADOS. Estar offline NO implica que el hardware sea obsoleto.
+# - El sistema NUNCA inventa obsolescencia: si un tipo no está clasificado aquí,
+#   queda en POR_REVISAR / VALIDAR_MODELO.
+#
+# Estados permitidos  (lifecycle_status):  VIGENTE | POR_REVISAR | OBSOLETO | DESCONOCIDO
+# Acciones permitidas (recommended_action): CONSERVAR | REVISAR | RENOVAR | VALIDAR_MODELO
+#
+# La clave de cada entrada en 'device_types' es el nombre legible EXACTO que
+# aparece en la columna "Device type" de Wialon (la comparación es sin distinguir
+# mayúsculas/minúsculas). Ejemplos reales observados en Wialon:
+#   Queclink GV300, Ruptela Eco5, Ruptela FM Eco4 Light, Ruptela HCV5
+# Estos NO se clasifican aquí como obsoletos sin autorización de DUMAX.
+# =====================================================================
+
+# Regla por defecto: aplica a cualquier tipo no listado y a los DESCONOCIDOS.
+default:
+  lifecycle_status: POR_REVISAR
+  recommended_action: VALIDAR_MODELO
+  reason: "Tipo de dispositivo todavía no clasificado por DUMAX"
+
+device_types:
+  "TIPO DE DISPOSITIVO DE EJEMPLO":
+    lifecycle_status: VIGENTE
+    recommended_action: CONSERVAR
+    reason: "Ejemplo de configuración; sustituir por criterio aprobado"
+
+  "TIPO ANTIGUO DE EJEMPLO":
+    lifecycle_status: OBSOLETO
+    recommended_action: RENOVAR
+    reason: "Ejemplo; no corresponde a un equipo real clasificado"

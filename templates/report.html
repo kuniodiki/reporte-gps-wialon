@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>DUMAX Fleet Health Monitor - {{ result.snapshot_date }}</title>
+<style>
+  body { font-family: Arial, Helvetica, sans-serif; color: #2c3e50; margin: 24px; }
+  h1 { color: #004d99; }
+  h2 { color: #2c3e50; border-bottom: 2px solid #eee; padding-bottom: 6px; margin-top: 28px; }
+  .meta { color: #666; font-size: 14px; }
+  .cards { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0; }
+  .card { border: 1px solid #ddd; border-radius: 8px; padding: 12px 16px; min-width: 140px; }
+  .card .value { font-size: 26px; font-weight: bold; }
+  .card .label { font-size: 12px; color: #666; text-transform: uppercase; }
+  table { border-collapse: collapse; width: 100%; margin-bottom: 20px; font-size: 13px; }
+  th { background: #004d99; color: #fff; border: 1px solid #ddd; padding: 6px 8px; }
+  td { border: 1px solid #ddd; padding: 6px 8px; }
+  tr:nth-child(even) { background: #f9f9f9; }
+  .ok { color: #1e7e34; font-weight: bold; }
+  .warn { color: #b8860b; font-weight: bold; }
+  .bad { color: #c0392b; font-weight: bold; }
+  .empty { color: #888; font-style: italic; }
+</style>
+</head>
+<body>
+  <h1>📊 DUMAX Fleet Health Monitor</h1>
+  <p class="meta">Corte: <strong>{{ result.snapshot_date }}</strong> &middot; Generado: {{ result.generated_at_local }}</p>
+
+  <div class="cards">
+    <div class="card"><div class="value">{{ result.evaluated_units }}</div><div class="label">Unidades evaluadas</div></div>
+    <div class="card"><div class="value
+      {%- if service_percent >= target %} ok{% elif service_percent >= 80 %} warn{% else %} bad{% endif %}">
+      {{ '%.1f'|format(service_percent) }}%</div><div class="label">Nivel de servicio</div></div>
+    <div class="card"><div class="value">{{ result.total_new_incidents }}</div><div class="label">Nuevas incidencias</div></div>
+    <div class="card"><div class="value">{{ result.total_recovered }}</div><div class="label">Recuperadas</div></div>
+    <div class="card"><div class="value bad">{{ result.total_critical }}</div><div class="label">Casos críticos</div></div>
+    <div class="card"><div class="value">{{ result.clients_below_target }}</div><div class="label">Clientes bajo umbral</div></div>
+  </div>
+
+  {% macro detail_table(units) %}
+  <table>
+    <tr>
+      <th>Cliente</th><th>Unidad</th><th>UID</th><th>Tipo de dispositivo</th>
+      <th>Estado del hardware</th><th>Acción recomendada</th>
+      <th>Última transmisión</th><th>Horas offline</th>
+      <th>Estado operativo</th><th>Prioridad</th>
+    </tr>
+    {% for u in units %}
+    <tr>
+      <td>{{ u.client_name }}</td><td>{{ u.unit_name }}</td><td>{{ u.uid }}</td>
+      <td>{{ u.device_type_name }}</td>
+      <td class="{% if u.device_lifecycle_status == 'OBSOLETO' %}bad{% elif u.device_lifecycle_status == 'VIGENTE' %}ok{% else %}warn{% endif %}">{{ u.device_lifecycle_status }}</td>
+      <td>{{ u.device_recommended_action }}</td>
+      <td>{{ u.last_message_local or '—' }}</td><td>{{ u.offline_hours }}</td>
+      <td>{{ u.status }}</td><td>{{ u.priority }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% endmacro %}
+
+  <h2>🆕 Nuevas incidencias</h2>
+  {% if new_incidents %}{{ detail_table(new_incidents) }}
+  {% else %}<p class="empty">Sin nuevas incidencias en este corte.</p>{% endif %}
+
+  <h2>🚨 Casos críticos</h2>
+  {% if critical %}{{ detail_table(critical) }}
+  {% else %}<p class="empty">Sin casos críticos.</p>{% endif %}
+
+  <h2>♻️ Equipos marcados para renovar</h2>
+  {% if renewal %}{{ detail_table(renewal) }}
+  {% else %}<p class="empty">Ningún equipo marcado para renovar.</p>{% endif %}
+
+  <h2>❓ Tipos de dispositivo desconocidos</h2>
+  {% if unknown_devices %}{{ detail_table(unknown_devices) }}
+  {% else %}<p class="empty">Todos los tipos de dispositivo se resolvieron.</p>{% endif %}
+
+  <h2>🔎 Equipos pendientes de validar</h2>
+  {% if pending_validation %}{{ detail_table(pending_validation) }}
+  {% else %}<p class="empty">Sin equipos pendientes de validar.</p>{% endif %}
+
+  <h2>✅ Recuperadas</h2>
+  {% if recovered %}
+  <table>
+    <tr><th>Cliente</th><th>Unidad</th><th>UID</th><th>Tipo de dispositivo</th><th>Estado anterior</th></tr>
+    {% for u in recovered %}
+    <tr><td>{{ u.client_name }}</td><td>{{ u.unit_name }}</td><td>{{ u.uid }}</td>
+        <td>{{ u.device_type_name }}</td><td>{{ u.previous_status or '—' }}</td></tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="empty">Sin recuperaciones en este corte.</p>{% endif %}
+
+  <h2>📉 Clientes por debajo del umbral ({{ target }}%)</h2>
+  {% if clients_below %}
+  <table>
+    <tr><th>Cliente</th><th>Cuenta</th><th>Total</th><th>Operando</th><th>% Servicio</th></tr>
+    {% for s in clients_below %}
+    <tr><td>{{ s.client_name }}</td><td>{{ s.account_name }}</td><td>{{ s.evaluated_units }}</td>
+        <td>{{ s.operando }}</td><td class="bad">{{ '%.1f'|format(s.service_percent) }}%</td></tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="empty">Todos los clientes cumplen el umbral.</p>{% endif %}
+
+  <h2>🏆 Resumen por cliente</h2>
+  <table>
+    <tr><th>Cliente</th><th>Cuenta</th><th>Total</th><th>Op.</th><th>Prev.</th>
+        <th>Aten.</th><th>Crít.</th><th>F.S.</th><th>S/H</th><th>% Serv.</th></tr>
+    {% for s in summaries %}
+    <tr>
+      <td>{{ s.client_name }}</td><td>{{ s.account_name }}</td>
+      <td>{{ s.total_units }}</td><td>{{ s.operando }}</td><td>{{ s.preventivo }}</td>
+      <td>{{ s.atencion }}</td><td>{{ s.critico }}</td><td>{{ s.fuera_de_servicio }}</td>
+      <td>{{ s.sin_historial }}</td>
+      <td class="{% if s.service_percent >= target %}ok{% elif s.service_percent >= 80 %}warn{% else %}bad{% endif %}">
+        {{ '%.1f'|format(s.service_percent) }}%</td>
+    </tr>
+    {% endfor %}
+  </table>
+
+  <h2>🛠️ Detalle operativo (unidades con incidencia)</h2>
+  {% if detail %}{{ detail_table(detail) }}
+  {% else %}<p class="empty">Sin unidades con incidencia.</p>{% endif %}
+
+  {% if result.errors %}
+  <p class="warn">⚠️ {{ result.errors|length }} unidad(es) no pudieron procesarse (ver log).</p>
+  {% endif %}
+</body>
+</html>

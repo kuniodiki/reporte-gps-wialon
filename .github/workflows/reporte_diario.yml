@@ -1,0 +1,177 @@
+name: DUMAX Fleet Health - Reporte Diario
+
+on:
+  workflow_dispatch:
+    inputs:
+      send_email:
+        description: >-
+          Enviar correo REAL en esta ejecución manual. Si es false, se fuerza
+          EMAIL_DRY_RUN=true. Las ejecuciones programadas IGNORAN este input y
+          solo envían si la variable de repositorio EMAIL_ENABLED == 'true'.
+        type: boolean
+        default: false
+  schedule:
+    # ~08:17 America/Mexico_City. México no observa horario de verano desde 2022,
+    # por lo que la zona es UTC-6 todo el año => 14:17 UTC. Se evita el minuto 0
+    # (inicio de hora) por la mayor contención de runners en GitHub Actions.
+    # GitHub Actions SOLO acepta cron en UTC.
+    - cron: "17 14 * * *"
+
+# Permisos mínimos: lectura del repo y lectura de Actions (para restaurar el
+# artifact de historial de la ejecución exitosa anterior). No se hacen commits.
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: dumax-fleet-health-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  reporte:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          pip install .
+
+      - name: Ejecutar pruebas
+        run: pip install "pytest>=8.0" && pytest
+
+      - name: Restaurar historial sanitizado (mejor esfuerzo)
+        # Busca la ejecución EXITOSA anterior de ESTE workflow en ESTA rama
+        # (excluyendo la actual) y descarga su artifact 'dumax-history'. Usa la
+        # CLI oficial de GitHub (API oficial), no acciones de terceros.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p data/ci_state
+          prev=$(gh run list \
+            --workflow reporte_diario.yml \
+            --branch "${{ github.ref_name }}" \
+            --status success \
+            --limit 30 \
+            --json databaseId,startedAt \
+            -q "[.[] | select(.databaseId != ${{ github.run_id }})] | max_by(.startedAt) | .databaseId" 2>/dev/null || true)
+          if [ -z "${prev:-}" ] || [ "$prev" = "null" ]; then
+            echo "::notice::Sin ejecución exitosa anterior en esta rama; primera ejecución."
+            exit 0
+          fi
+          echo "Ejecución previa encontrada: $prev"
+          if gh run download "$prev" --name dumax-history --dir data/ci_state 2>/dev/null; then
+            echo "Artifact 'dumax-history' restaurado."
+          else
+            echo "::warning::Artifact 'dumax-history' no disponible en la ejecución previa; primera ejecución."
+          fi
+
+      - name: Validar historial restaurado
+        # Si el JSON es inválido/corrupto o de versión no soportada, se descarta
+        # (el pipeline arranca como primera ejecución). No expone contenido.
+        run: |
+          set -e
+          f=data/ci_state/current_state.json
+          if [ -f "$f" ]; then
+            if python -m dumax_fleet_health.ci_state validate "$f"; then
+              echo "Historial restaurado válido."
+            else
+              echo "::warning::Historial restaurado inválido; se descarta."
+              rm -f "$f"
+            fi
+          else
+            echo "Sin historial restaurado; primera ejecución."
+          fi
+
+      - name: Generar reportes
+        env:
+          WIALON_TOKEN: ${{ secrets.WIALON_TOKEN }}
+          APP_TIMEZONE: America/Mexico_City
+          # --- Habilitación segura del correo --------------------------------- #
+          # El envío real SOLO se permite si, y solo si, se cumple una de estas dos
+          # condiciones (de lo contrario, dry-run obligatorio):
+          #   * ejecución MANUAL (workflow_dispatch) con el input send_email=true; o
+          #   * ejecución PROGRAMADA (schedule) con la variable de repositorio
+          #     EMAIL_ENABLED EXACTAMENTE igual a 'true'.
+          # EMAIL_DRY_RUN es la negación de esa condición: cualquier otro caso => true.
+          EMAIL_DRY_RUN: >-
+            ${{ !(
+              (github.event_name == 'workflow_dispatch' && inputs.send_email) ||
+              (github.event_name == 'schedule' && vars.EMAIL_ENABLED == 'true')
+            ) }}
+          # En un envío real, forzar el envío aunque no haya nuevas incidencias
+          # (reporte diario garantizado). Es 'true' exactamente cuando NO es dry-run.
+          EMAIL_ALWAYS_SEND: >-
+            ${{ (
+              (github.event_name == 'workflow_dispatch' && inputs.send_email) ||
+              (github.event_name == 'schedule' && vars.EMAIL_ENABLED == 'true')
+            ) }}
+          # Config de conexión NO sensible: variables de repositorio (no secretos).
+          SMTP_HOST: ${{ vars.SMTP_HOST }}
+          SMTP_PORT: ${{ vars.SMTP_PORT }}
+          EMAIL_FROM: ${{ vars.EMAIL_FROM }}
+          # Destinatarios desde variables de repositorio. Acepta varios correos
+          # separados por coma o punto y coma (ver _split_emails en config.py).
+          EMAIL_TO: ${{ vars.EMAIL_TO }}
+          EMAIL_CC: ${{ vars.EMAIL_CC }}
+          # Credenciales SMTP como SECRETOS (nombres requeridos por DUMAX).
+          SMTP_USER: ${{ secrets.MAIL_USERNAME }}
+          SMTP_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
+          GITHUB_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        # 'set -o pipefail' es imprescindible: sin él, el exit code de main.py queda
+        # enmascarado por 'tee' y un fallo del pipeline (p. ej. token inválido)
+        # haría que este paso pase y el fallo apareciera, engañosamente, en pasos
+        # posteriores. Con pipefail, si main.py falla, ESTE paso falla.
+        run: |
+          set -o pipefail
+          python main.py | tee ejecucion.log
+
+      - name: Verificar archivos generados
+        # Solo diagnóstico de NOMBRES de archivo (no se hace 'cat' del contenido).
+        shell: bash
+        run: |
+          find data/ci_state -maxdepth 2 -type f -printf '%p\n' || true
+
+      - name: Verificar historial sanitizado
+        # Debe existir y ser válido (JSON, schema_version y campos permitidos)
+        # ANTES de intentar publicarlo. No imprime unidades ni contenido sensible.
+        shell: bash
+        run: |
+          test -f data/ci_state/current_state.json
+          python -m dumax_fleet_health.ci_state validate data/ci_state/current_state.json
+
+      - name: Subir reportes (artifact privado, retención limitada)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reportes-${{ github.run_id }}
+          path: |
+            reports/latest/REPORTE_LOGISTICA.xlsx
+            reports/latest/REPORTE_LOGISTICA.html
+            reports/latest/REPORTE_LOGISTICA.md
+            reports/latest/incidencias.csv
+            ejecucion.log
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Publicar historial sanitizado (solo si la corrida fue exitosa)
+        # Solo se sube el JSON sanitizado (sin datos identificables), NUNCA la
+        # carpeta data completa ni los snapshots/reportes detallados. Si el
+        # pipeline falló, este paso se omite (if: success()).
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dumax-history
+          path: data/ci_state/current_state.json
+          retention-days: 90
+          if-no-files-found: error

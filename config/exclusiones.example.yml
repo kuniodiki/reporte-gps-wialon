@@ -1,0 +1,35 @@
+# =====================================================================
+# Exclusiones - DUMAX Fleet Health Monitor
+# ---------------------------------------------------------------------
+# Copia este archivo a config/exclusiones.yml para personalizarlo.
+# Si config/exclusiones.yml no existe, el sistema usa este *.example.yml
+# (permite que GitHub Actions aplique las exclusiones sin el archivo local).
+#
+# Tipos soportados:
+#   - clients      : por ID de recurso (bact). Cliente operativo = bact.
+#   - client_names : por nombre de cliente EXACTO normalizado (defensa secundaria).
+#   - unit_ids / unit_uids / unit_names : por unidad.
+# Cada entrada: id, reason (obligatorio), expires (opcional), comment (opcional).
+# =====================================================================
+
+# Partner Ejemplo es partner de DUMAX: sus unidades se descargan y se cuentan
+# como EXCLUIDAS (para conciliacion), pero no participan en ningun indicador.
+# IDs de recurso (bact) reales detectados desde Wialon.
+clients:
+  - id: 28398711
+    reason: "Partner fuera del alcance operativo"
+    expires: null
+    comment: "Partner Ejemplo; sus unidades no son atendidas por DUMAX"
+
+# Defensa secundaria: nombre de cliente (recurso) EXACTO, normalizado (sin substring).
+client_names:
+  - id: "Partner Ejemplo"
+    reason: "Partner fuera del alcance operativo"
+    expires: null
+    comment: "Coincidencia exacta de nombre de recurso (normalizada)."
+
+unit_ids: []
+
+unit_uids: []
+
+unit_names: []
